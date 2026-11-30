@@ -2168,4 +2168,455 @@
         nextGoal: document.getElementById('fNextGoal').value.trim(),
         fruit: document.getElementById('fFruit').value.trim(),
         fruitStatus: document.getElementById('fFruitStatus').value,
-        mele
+        melee: document.getElementById('fMelee').value.trim(),
+        race: document.getElementById('fRace').value,
+        raceTier: document.getElementById('fRaceTier').value,
+        sword: document.getElementById('fSword').value.trim(),
+        gun: document.getElementById('fGun').value.trim(),
+        accessory: document.getElementById('fAccessory').value.trim(),
+        extras: extrasArr,
+        note: document.getElementById('fNote').value.trim(),
+        lastUpdated: new Date().toISOString()
+      };
+
+      try {
+        await saveAccountRecord(record);
+        if (!existingId) uiState.currentPage = 1;
+        closeFormModal();
+        showToast(existingId ? 'บันทึกการแก้ไขลงฐานข้อมูลเรียบร้อย' : 'เพิ่มไอดีใหม่ลงฐานข้อมูลเรียบร้อย');
+      } catch (err) {
+        console.error('บันทึกไอดีไม่สำเร็จ:', err);
+        showToast('บันทึกข้อมูลไม่สำเร็จ กรุณาลองใหม่');
+      }
+    });
+
+    // =========================================================
+    // 9. MODAL 5: ยืนยันการลบ (เด้งถามก่อนลบทุกครั้ง)
+    // =========================================================
+    const confirmDeleteModal = document.getElementById('confirmDeleteModal');
+
+    function openConfirmDelete(message, onConfirm) {
+      document.getElementById('confirmDeleteMessage').textContent = message;
+      uiState.pendingDeleteAction = onConfirm;
+      confirmDeleteModal.classList.remove('hidden');
+      confirmDeleteModal.classList.add('flex');
+    }
+
+    function closeConfirmDelete() {
+      confirmDeleteModal.classList.add('hidden');
+      confirmDeleteModal.classList.remove('flex');
+      uiState.pendingDeleteAction = null;
+    }
+
+    function requestDeleteAccount(accId) {
+      const acc = appData.accounts.find((a) => a.id === accId);
+      if (!acc) return;
+      openConfirmDelete(
+        `ยืนยันการลบไอดี "${acc.name}" ออกจากฐานข้อมูลใช่หรือไม่? ข้อมูลทั้งหมดของไอดีนี้จะหายไปทันที`,
+        async () => {
+          try {
+            await deleteAccountRecord(accId);
+            showToast(`ลบไอดี "${acc.name}" เรียบร้อยแล้ว`);
+          } catch (err) {
+            console.error('ลบไอดีไม่สำเร็จ:', err);
+            showToast('ลบข้อมูลไม่สำเร็จ');
+          }
+        }
+      );
+    }
+
+    document.getElementById('cancelDeleteBtn').addEventListener('click', closeConfirmDelete);
+    document.getElementById('confirmDeleteOkBtn').addEventListener('click', async () => {
+      const action = uiState.pendingDeleteAction;
+      closeConfirmDelete();
+      if (typeof action === 'function') {
+        await action();
+      }
+    });
+
+    // =========================================================
+    // 10. MODAL 3: โน้ตฟาร์ม & สูตรของ
+    // =========================================================
+    const notesModal = document.getElementById('notesModal');
+
+    function openNotesModal() {
+      renderFarmNotes();
+      notesModal.classList.remove('hidden');
+      notesModal.classList.add('flex');
+    }
+
+    function closeNotesModal() {
+      notesModal.classList.add('hidden');
+      notesModal.classList.remove('flex');
+    }
+
+    function renderFarmNotes() {
+      const listEl = document.getElementById('farmNotesList');
+      if (appData.notes.length === 0) {
+        listEl.innerHTML = `<div class="text-center py-6 text-xs text-neutral-500 border border-dashed border-neutral-300 rounded-lg">ยังไม่มีโน้ตฟาร์ม</div>`;
+        return;
+      }
+
+      listEl.innerHTML = appData.notes.map((n) => `
+        <div class="p-4 rounded-lg bg-white border border-neutral-300 flex items-start justify-between gap-3">
+          <div class="min-w-0 space-y-1">
+            <div class="font-bold text-sm text-black">${esc(n.title)}</div>
+            <p class="text-xs text-neutral-700 whitespace-pre-line leading-relaxed">${esc(n.body)}</p>
+          </div>
+          <button
+            type="button"
+            data-del-farm-note="${esc(n.id)}"
+            class="shrink-0 px-2.5 py-1 rounded border border-red-600 text-red-600 hover:bg-red-600 hover:text-white text-xs font-semibold transition"
+          >ลบ</button>
+        </div>
+      `).join('');
+
+      listEl.querySelectorAll('[data-del-farm-note]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const nid = btn.getAttribute('data-del-farm-note');
+          openConfirmDelete('ยืนยันการลบโน้ตฟาร์มนี้ใช่หรือไม่?', async () => {
+            try {
+              await deleteNoteRecord(nid);
+              showToast('ลบโน้ตฟาร์มเรียบร้อยแล้ว');
+            } catch (err) {
+              console.error('ลบโน้ตไม่สำเร็จ:', err);
+              showToast('ลบโน้ตไม่สำเร็จ');
+            }
+          });
+        });
+      });
+    }
+
+    document.getElementById('closeNotesModalBtn').addEventListener('click', closeNotesModal);
+    document.getElementById('addFarmNoteForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const titleEl = document.getElementById('farmNoteTitle');
+      const bodyEl = document.getElementById('farmNoteBody');
+      const title = titleEl.value.trim();
+      const body = bodyEl.value.trim();
+      if (!title || !body) return;
+
+      const noteObj = {
+        id: 'note_' + Date.now(),
+        title,
+        body
+      };
+
+      try {
+        await saveNoteRecord(noteObj);
+        titleEl.value = '';
+        bodyEl.value = '';
+        showToast('บันทึกโน้ตฟาร์มลงฐานข้อมูลแล้ว');
+      } catch (err) {
+        console.error('บันทึกโน้ตไม่สำเร็จ:', err);
+        showToast('บันทึกโน้ตไม่สำเร็จ');
+      }
+    });
+
+    // =========================================================
+    // 11. MODAL 4: ฐานข้อมูล, ล็อกอินอีเมลซิงก์ข้ามเครื่อง & สำรอง JSON
+    // =========================================================
+    const backupModal = document.getElementById('backupModal');
+
+    function openBackupModal() {
+      backupModal.classList.remove('hidden');
+      backupModal.classList.add('flex');
+    }
+
+    function closeBackupModal() {
+      backupModal.classList.add('hidden');
+      backupModal.classList.remove('flex');
+    }
+
+    document.getElementById('closeBackupModalBtn').addEventListener('click', closeBackupModal);
+    document.getElementById('copyUserIdBtn').addEventListener('click', () => {
+      copyText(currentUser ? currentUser.uid : '', 'User ID');
+    });
+    document.getElementById('seedSampleDataBtn').addEventListener('click', async () => {
+      await seedSampleDataToDb();
+      closeBackupModal();
+    });
+
+    // เข้าสู่ระบบด้วยอีเมล/รหัสผ่าน (สำหรับซิงก์ข้ามเครื่องเมื่อเปิดบน GitHub Pages)
+    document.getElementById('authEmailForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!isCloudReady || !auth) {
+        showToast('กรุณาใส่ Firebase Config ก่อนเข้าสู่ระบบ');
+        return;
+      }
+      const email = document.getElementById('authEmailInput').value.trim();
+      const pass = document.getElementById('authPasswordInput').value;
+      try {
+        await signInWithEmailAndPassword(auth, email, pass);
+        document.getElementById('authPasswordInput').value = '';
+        showToast('เข้าสู่ระบบและซิงก์ข้อมูลสำเร็จ');
+      } catch (err) {
+        console.error('เข้าสู่ระบบไม่สำเร็จ:', err);
+        showToast('อีเมลหรือรหัสผ่านไม่ถูกต้อง (หรือยังไม่ได้เปิด Email Auth)');
+      }
+    });
+
+    document.getElementById('authRegisterBtn').addEventListener('click', async () => {
+      if (!isCloudReady || !auth) {
+        showToast('กรุณาใส่ Firebase Config ก่อนสมัครบัญชี');
+        return;
+      }
+      const email = document.getElementById('authEmailInput').value.trim();
+      const pass = document.getElementById('authPasswordInput').value;
+      if (!email || pass.length < 6) {
+        showToast('กรุณากรอกอีเมลและรหัสผ่านอย่างน้อย 6 ตัวอักษร');
+        return;
+      }
+      try {
+        await createUserWithEmailAndPassword(auth, email, pass);
+        document.getElementById('authPasswordInput').value = '';
+        showToast('สมัครบัญชีใหม่และเชื่อมต่อฐานข้อมูลแล้ว');
+      } catch (err) {
+        console.error('สมัครบัญชีไม่สำเร็จ:', err);
+        showToast('สมัครบัญชีไม่สำเร็จ (อีเมลอาจถูกใช้แล้วหรือรหัสสั้นเกินไป)');
+      }
+    });
+
+    document.getElementById('authSignOutBtn').addEventListener('click', async () => {
+      if (!auth) return;
+      try {
+        await signOut(auth);
+        await signInAnonymously(auth);
+        showToast('ออกจากระบบเรียบร้อย');
+      } catch (err) {
+        console.error('ออกจากระบบไม่สำเร็จ:', err);
+        showToast('ออกจากระบบไม่สำเร็จ');
+      }
+    });
+
+    document.getElementById('exportJsonBtn').addEventListener('click', () => {
+      try {
+        const blob = new Blob([JSON.stringify(appData, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `fruitlog-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('ดาวน์โหลดไฟล์สำรองข้อมูลเรียบร้อย');
+      } catch (err) {
+        showToast('ส่งออกไฟล์ไม่สำเร็จ');
+      }
+    });
+
+    document.getElementById('importJsonInput').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if (!parsed || !Array.isArray(parsed.accounts)) {
+            throw new Error('Invalid format');
+          }
+          const incomingAccounts = parsed.accounts.map((a, i) => ({
+            ...a,
+            id: a.id || `acc_imp_${Date.now()}_${i}`
+          }));
+          const incomingNotes = Array.isArray(parsed.notes)
+            ? parsed.notes.map((n, i) => ({ ...n, id: n.id || `note_imp_${Date.now()}_${i}` }))
+            : [];
+
+          if (isCloudReady && db && currentUser) {
+            await Promise.all([
+              ...incomingAccounts.map((acc) =>
+                setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'accounts', acc.id), acc)
+              ),
+              ...incomingNotes.map((n) =>
+                setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'notes', n.id), n)
+              )
+            ]);
+          } else {
+            appData = { accounts: incomingAccounts, notes: incomingNotes };
+            renderAll();
+          }
+
+          uiState.currentPage = 1;
+          closeBackupModal();
+          showToast('นำเข้าข้อมูลลงฐานข้อมูลสำเร็จ');
+        } catch (err) {
+          console.error('นำเข้าไฟล์ไม่สำเร็จ:', err);
+          showToast('ไฟล์สำรองไม่ถูกต้อง กรุณาตรวจสอบไฟล์ .json');
+        } finally {
+          e.target.value = '';
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    // =========================================================
+    // 12. MOBILE HAMBURGER MENU, SIDEBAR SHEET & CONTROLS
+    // =========================================================
+    const mobileNavMenu = document.getElementById('mobileNavMenu');
+    const mobileNavToggleBtn = document.getElementById('mobileNavToggleBtn');
+    const iconOpen = document.getElementById('hamburgerIconOpen');
+    const iconClose = document.getElementById('hamburgerIconClose');
+
+    function setMobileNav(open) {
+      if (open) {
+        mobileNavMenu.classList.remove('hidden');
+        iconOpen.classList.add('hidden');
+        iconClose.classList.remove('hidden');
+        mobileNavToggleBtn.setAttribute('aria-expanded', 'true');
+      } else {
+        mobileNavMenu.classList.add('hidden');
+        iconOpen.classList.remove('hidden');
+        iconClose.classList.add('hidden');
+        mobileNavToggleBtn.setAttribute('aria-expanded', 'false');
+      }
+    }
+
+    mobileNavToggleBtn.addEventListener('click', () => {
+      const isClosed = mobileNavMenu.classList.contains('hidden');
+      setMobileNav(isClosed);
+    });
+
+    const leftSidebar = document.getElementById('leftSidebar');
+    const sidebarBackdrop = document.getElementById('sidebarSheetBackdrop');
+
+    function openSidebarSheet() {
+      leftSidebar.classList.remove('-translate-x-full');
+      sidebarBackdrop.classList.remove('hidden');
+    }
+
+    function closeSidebarSheet() {
+      leftSidebar.classList.add('-translate-x-full');
+      sidebarBackdrop.classList.add('hidden');
+    }
+
+    document.getElementById('openSidebarSheetBtn').addEventListener('click', openSidebarSheet);
+    document.getElementById('mobileFilterTriggerBtn').addEventListener('click', openSidebarSheet);
+    document.getElementById('closeSidebarSheetBtn').addEventListener('click', closeSidebarSheet);
+    sidebarBackdrop.addEventListener('click', closeSidebarSheet);
+
+    function handleNavAction(action) {
+      setMobileNav(false);
+      document.querySelectorAll('.nav-link').forEach((el) => {
+        const isMatch = el.getAttribute('data-nav-action') === action;
+        if (isMatch && (action === 'cards' || action === 'table')) {
+          el.className = 'nav-link px-3.5 py-2 rounded-lg text-sm font-medium bg-red-600 text-white transition';
+        } else {
+          el.className = 'nav-link px-3.5 py-2 rounded-lg text-sm font-medium text-neutral-300 hover:text-white hover:bg-neutral-900 transition';
+        }
+      });
+
+      if (action === 'cards') {
+        document.getElementById('section-cards').scrollIntoView({ behavior: 'smooth' });
+      } else if (action === 'table') {
+        document.getElementById('section-table').scrollIntoView({ behavior: 'smooth' });
+      } else if (action === 'add') {
+        openFormModal(null);
+      } else if (action === 'notes') {
+        openNotesModal();
+      } else if (action === 'backup') {
+        openBackupModal();
+      }
+    }
+
+    document.querySelectorAll('[data-nav-action]').forEach((btn) => {
+      btn.addEventListener('click', () => handleNavAction(btn.getAttribute('data-nav-action')));
+    });
+
+    document.getElementById('sidebarAddIdBtn').addEventListener('click', () => {
+      closeSidebarSheet();
+      openFormModal(null);
+    });
+    document.getElementById('mainAddIdBtn').addEventListener('click', () => openFormModal(null));
+    document.getElementById('sidebarNotesBtn').addEventListener('click', () => {
+      closeSidebarSheet();
+      openNotesModal();
+    });
+    document.getElementById('sidebarBackupBtn').addEventListener('click', () => {
+      closeSidebarSheet();
+      openBackupModal();
+    });
+    document.getElementById('sidebarAuthOpenBtn').addEventListener('click', () => {
+      closeSidebarSheet();
+      openBackupModal();
+    });
+
+    function onSearchInput(val) {
+      uiState.searchQuery = val;
+      uiState.currentPage = 1;
+      renderAll();
+    }
+
+    document.getElementById('navbarSearchInput').addEventListener('input', (e) => onSearchInput(e.target.value));
+    document.getElementById('tableSearchInput').addEventListener('input', (e) => onSearchInput(e.target.value));
+    document.getElementById('clearNavbarSearchBtn').addEventListener('click', () => onSearchInput(''));
+
+    document.getElementById('tableCategorySelect').addEventListener('change', (e) => {
+      uiState.category = e.target.value;
+      uiState.currentPage = 1;
+      renderAll();
+    });
+
+    document.getElementById('sidebarSeaFilter').addEventListener('change', (e) => {
+      uiState.seaFilter = e.target.value;
+      uiState.currentPage = 1;
+      renderAll();
+    });
+
+    document.getElementById('sidebarRaceFilter').addEventListener('change', (e) => {
+      uiState.raceFilter = e.target.value;
+      uiState.currentPage = 1;
+      renderAll();
+    });
+
+    document.getElementById('tablePageSizeSelect').addEventListener('change', (e) => {
+      uiState.pageSize = Number(e.target.value) || 5;
+      uiState.currentPage = 1;
+      renderAll();
+    });
+
+    function resetAllFilters() {
+      uiState.category = 'ทั้งหมด';
+      uiState.searchQuery = '';
+      uiState.seaFilter = 'ALL';
+      uiState.raceFilter = 'ALL';
+      uiState.currentPage = 1;
+      renderAll();
+    }
+
+    document.getElementById('resetAllFiltersBtn').addEventListener('click', resetAllFilters);
+    document.getElementById('clearNoticeFiltersBtn').addEventListener('click', resetAllFilters);
+
+    document.querySelectorAll('.sort-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-sort');
+        if (uiState.sortKey === key) {
+          uiState.sortDir = uiState.sortDir === 'asc' ? 'desc' : 'asc';
+        } else {
+          uiState.sortKey = key;
+          uiState.sortDir = key === 'name' || key === 'category' ? 'asc' : 'desc';
+        }
+        uiState.currentPage = 1;
+        renderAll();
+      });
+    });
+
+    [
+      [detailModal, closeDetailModal],
+      [formModal, closeFormModal],
+      [notesModal, closeNotesModal],
+      [backupModal, closeBackupModal],
+      [confirmDeleteModal, closeConfirmDelete]
+    ].forEach(([el, fn]) => {
+      el.addEventListener('click', (e) => {
+        if (e.target === el) fn();
+      });
+    });
+
+    // เริ่มต้นเรนเดอร์และเชื่อมต่อฐานข้อมูล
+    renderAll();
+    initDatabase();
+  </script>
+</body>
+            </html>
